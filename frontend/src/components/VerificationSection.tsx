@@ -165,15 +165,20 @@ export function VerificationSection({
                   </span>
                 ))}
               </div>
+              {(!runResult.fraudOk || !runResult.compOk || !runResult.explOk) && (
+                <p className="mt-2 text-[11px] text-amber-800">
+                  Note: One or more AI agents could not complete (API key expired, quota reached, or rate-limited). Deterministic checks were saved and the rest of the site continues working normally.
+                </p>
+              )}
             </div>
           </div>
         </div>
       )}
 
       {runError && !running && (
-        <div className="mb-4 flex items-center gap-3 rounded-xl border border-rose-200/80 bg-rose-50/40 px-4 py-3">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
-          <p className="text-xs font-medium text-rose-900">{runError}</p>
+        <div className="mb-4 flex items-center gap-3 rounded-xl border border-amber-200/80 bg-amber-50/40 px-4 py-3">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+          <p className="text-xs font-medium text-amber-900">{runError}</p>
         </div>
       )}
 

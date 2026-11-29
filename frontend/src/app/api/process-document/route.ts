@@ -13,7 +13,10 @@ export async function POST(req: NextRequest) {
     const data = await upstream.json();
     return NextResponse.json(data, { status: upstream.status });
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Pipeline API unavailable";
-    return NextResponse.json({ error: msg }, { status: 502 });
+    const msg = e instanceof Error ? e.message : "AI pipeline API unavailable";
+    return NextResponse.json(
+      { error: `AI extraction unavailable (${msg}). Document is still saved and viewable.` },
+      { status: 503 }
+    );
   }
 }

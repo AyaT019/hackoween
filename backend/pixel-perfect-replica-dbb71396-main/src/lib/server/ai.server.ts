@@ -28,11 +28,21 @@ type Content =
 export function describeAiError(e: unknown): string {
   if (e instanceof z.ZodError) return "AI output did not match the expected structure.";
   if (e instanceof Error) {
-    if (/rate.?limit/i.test(e.message)) return "AI service is rate-limited — try again shortly.";
-    if (/payment|credits|quota/i.test(e.message)) return "AI credits are exhausted — add credits, or enter data manually.";
+    if (/401|invalid.?api.?key|expired|unauthorized/i.test(e.message)) {
+      return "AI API key expired or invalid — deterministic checks still ran.";
+    }
+    if (/payment|credits|quota|402|403/i.test(e.message)) {
+      return "AI API credits/quota exhausted — deterministic checks still ran.";
+    }
+    if (/rate.?limit|429/i.test(e.message)) {
+      return "AI service is rate-limited — try again shortly.";
+    }
+    if (/not configured/i.test(e.message)) {
+      return "AI API key is not configured — deterministic checks still ran.";
+    }
     return e.message;
   }
-  return "Unknown error";
+  return "AI service unavailable — deterministic checks still ran.";
 }
 
 // ---------- Groq: text-only structured output ----------
@@ -89,6 +99,17 @@ async function structuredGroq<T>(
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "(no body)");
+      // If Groq rejected with json_validate_failed but actually returned valid JSON in failed_generation, salvage it
+      try {
+        const errJson = JSON.parse(errText) as { error?: { code?: string; failed_generation?: string } };
+        if (errJson.error?.code === "json_validate_failed" && errJson.error.failed_generation) {
+          const salvaged = JSON.parse(errJson.error.failed_generation);
+          const check = zod.safeParse(salvaged);
+          if (check.success) return check.data;
+        }
+      } catch {
+        // fall through to normal error handling
+      }
       throw new Error(`Groq API error ${res.status}: ${errText}`);
     }
 
@@ -293,11 +314,11 @@ const FraudZ = z.object({
           detail: z.string(),
         }),
       ),
-      conflicting_values: z.array(z.object({ source: z.string(), value: z.string() })),
-      reason: z.string(),
-      uncertainty: z.string(),
-      recommended_action: z.string(),
-      policy_citation_ids: z.array(z.string()),
+      conflicting_values: z.array(z.object({ source: z.string(), value: z.string() })).default([]),
+      reason: z.string().default(""),
+      uncertainty: z.string().default(""),
+      recommended_action: z.string().default(""),
+      policy_citation_ids: z.array(z.string()).default([]),
     }),
   ),
   summary: z.string().default(""),
@@ -350,10 +371,10 @@ const ComplianceZ = z.object({
       explanation: z.string(),
       source_document: z.string().nullable(),
       page: z.number().int().min(1).nullable(),
-      missing_information: z.string(),
-      corrective_action: z.string(),
-      uncertainty: z.string(),
-      policy_citation_ids: z.array(z.string()),
+      missing_information: z.string().default(""),
+      corrective_action: z.string().default(""),
+      uncertainty: z.string().default(""),
+      policy_citation_ids: z.array(z.string()).default([]),
     }),
   ),
   summary: z.string().default(""),
@@ -407,13 +428,13 @@ const ExplainZ = z.object({
       finding_id: z.string(),
       what_detected: z.string(),
       explanation: z.string(),
-      documents: z.array(z.object({ file_name: z.string(), page: z.number().int().nullable() })),
-      conflicting_values: z.string(),
-      rule: z.string(),
-      reasoning: z.string(),
-      limitations: z.string(),
-      next_action: z.string(),
-      policy_citation_ids: z.array(z.string()),
+      documents: z.array(z.object({ file_name: z.string(), page: z.number().int().nullable() })).default([]),
+      conflicting_values: z.string().default(""),
+      rule: z.string().default(""),
+      reasoning: z.string().default(""),
+      limitations: z.string().default(""),
+      next_action: z.string().default(""),
+      policy_citation_ids: z.array(z.string()).default([]),
     }),
   ),
   overall_summary: z.string().default(""),
