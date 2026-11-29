@@ -5,7 +5,7 @@ export async function listInvestigations() {
   const { data, error } = await supabase
     .from("investigations")
     .select(
-      "id,reference,status,final_resolution,analysis_status,is_demo,created_at,updated_at,assigned_to,borrowers(full_name),loans(loan_reference,amount,currency),insurance_applications(policy_number)"
+      "id,reference,status,final_resolution,analysis_status,is_demo,created_at,updated_at,assigned_to,borrowers(full_name),loans(loan_reference,amount,currency),insurance_applications(policy_number),documents(id,classified_type,replaced_by)"
     )
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -13,6 +13,62 @@ export async function listInvestigations() {
 }
 
 export type InvestigationRow = Awaited<ReturnType<typeof listInvestigations>>[number];
+
+export type CaseParty = "bank" | "insurer" | "both" | "unknown";
+
+const BANK_DOC_TYPES = new Set([
+  "payslip",
+  "loan_application",
+  "bank_statement",
+  "income",
+  "employment",
+  "loan_agreement",
+  "repayment_schedule",
+]);
+
+const INSURER_DOC_TYPES = new Set([
+  "health_declaration",
+  "health_questionnaire",
+  "insurance_application",
+  "insurance_policy",
+  "premium_schedule",
+]);
+
+export function documentParty(classifiedType: string | null | undefined): "bank" | "insurer" | "shared" {
+  if (!classifiedType) return "shared";
+  if (BANK_DOC_TYPES.has(classifiedType)) return "bank";
+  if (INSURER_DOC_TYPES.has(classifiedType)) return "insurer";
+  return "shared";
+}
+
+export function detectCaseParty(
+  docs: Array<{ classified_type?: string | null; replaced_by?: string | null }> | null | undefined,
+  hasLoan?: boolean,
+  hasInsurance?: boolean
+): CaseParty {
+  const active = (docs ?? []).filter((d) => !d.replaced_by);
+  let hasBankDoc = false;
+  let hasInsurerDoc = false;
+  for (const d of active) {
+    const side = documentParty(d.classified_type);
+    if (side === "bank") hasBankDoc = true;
+    if (side === "insurer") hasInsurerDoc = true;
+  }
+  if (hasBankDoc && hasInsurerDoc) return "both";
+  if (hasBankDoc) return "bank";
+  if (hasInsurerDoc) return "insurer";
+  if (hasLoan && hasInsurance) return "both";
+  if (hasLoan) return "bank";
+  if (hasInsurance) return "insurer";
+  return "unknown";
+}
+
+export const CASE_PARTY_BADGE: Record<CaseParty, { label: string; className: string }> = {
+  bank: { label: "Bank", className: "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200" },
+  insurer: { label: "Insurer", className: "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200" },
+  both: { label: "Bank & Insurer", className: "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200" },
+  unknown: { label: "Pending Input", className: "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200" },
+};
 
 // ─── Load full investigation detail ───────────────────────────────────────────
 export async function loadInvestigation(id: string) {

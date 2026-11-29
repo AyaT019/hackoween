@@ -2,7 +2,7 @@
 
 import React from "react";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
-import type { InvestigationRow, CaseData } from "@/lib/queries";
+import { CASE_PARTY_BADGE, detectCaseParty, type InvestigationRow, type CaseData } from "@/lib/queries";
 
 interface CaseBannerProps {
   investigation: InvestigationRow;
@@ -47,6 +47,13 @@ export function CaseBanner({ investigation, caseData }: CaseBannerProps) {
     ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200"
     : "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200";
 
+  const party = detectCaseParty(
+    caseData?.documents ?? (investigation.documents as Array<{ classified_type?: string | null; replaced_by?: string | null }> | undefined),
+    Boolean(loan),
+    Boolean(investigation.insurance_applications)
+  );
+  const partyBadge = CASE_PARTY_BADGE[party];
+
   return (
     <div className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm sm:flex-row sm:items-center">
       <div>
@@ -67,6 +74,9 @@ export function CaseBanner({ investigation, caseData }: CaseBannerProps) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
+        <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${partyBadge.className}`}>
+          {partyBadge.label}
+        </span>
         {isPending ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />

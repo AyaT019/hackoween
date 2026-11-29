@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { AlertTriangle, ArrowRight, CheckCircle2, FolderPlus, Loader2, Search, Trash2 } from "lucide-react";
-import type { InvestigationRow } from "@/lib/queries";
+import { CASE_PARTY_BADGE, detectCaseParty, type InvestigationRow } from "@/lib/queries";
 
 interface CasesQueueViewProps {
   investigations: InvestigationRow[];
@@ -135,6 +135,7 @@ export function CasesQueueView({
               <tr>
                 <th className="px-4 py-3">Reference</th>
                 <th className="px-4 py-3">Applicant</th>
+                <th className="px-4 py-3">Type</th>
                 <th className="px-4 py-3">Documents</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Action</th>
@@ -146,6 +147,9 @@ export function CasesQueueView({
                 const isSelected = inv.id === selectedId;
                 const borrowerName =
                   (inv.borrowers as unknown as { full_name: string } | null)?.full_name ?? "—";
+                const docs = (inv.documents as unknown as Array<{ id: string; classified_type?: string | null; replaced_by?: string | null }> | null) ?? [];
+                const activeDocs = docs.filter((d) => !d.replaced_by);
+                const partyBadge = CASE_PARTY_BADGE[detectCaseParty(activeDocs, Boolean(inv.loans), Boolean(inv.insurance_applications))];
                 return (
                   <tr key={inv.id} className={isSelected ? "bg-slate-50/80" : "hover:bg-slate-50/60"}>
                     <td className="whitespace-nowrap px-4 py-3 font-mono font-medium text-slate-700">
@@ -157,8 +161,13 @@ export function CasesQueueView({
                         {new Date(inv.created_at).toLocaleDateString()}
                       </div>
                     </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium ${partyBadge.className}`}>
+                        {partyBadge.label}
+                      </span>
+                    </td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                      {/* doc count not available from list; show placeholder */}—
+                      {activeDocs.length} {activeDocs.length === 1 ? "doc" : "docs"}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
                       <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium ${badge.className}`}>

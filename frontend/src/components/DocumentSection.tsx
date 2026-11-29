@@ -4,7 +4,7 @@ import React, { useRef, useState } from "react";
 import { CheckCircle2, Eye, FileImage, Loader2, Trash2, Upload, X } from "lucide-react";
 import type { CaseData } from "@/lib/queries";
 import { supabase } from "@/lib/supabase";
-import { deleteDocument, signedUrl } from "@/lib/queries";
+import { deleteDocument, documentParty, signedUrl } from "@/lib/queries";
 import { processDocument } from "@/lib/pipeline";
 
 const DOC_TYPE_LABEL: Record<string, string> = {
@@ -190,6 +190,13 @@ export function DocumentSection({ caseData, onChanged }: DocumentSectionProps) {
             const liveStatus = processingStatus[d.id];
             const displayStatus = liveStatus?.state === "processing" ? "processing" : d.status ?? "uploaded";
             const pill = DOC_STATUS_PILLS[displayStatus] ?? { label: displayStatus, className: "bg-slate-100 text-slate-500" };
+            const party = documentParty(d.classified_type);
+            const partyPill =
+              party === "bank"
+                ? { label: "Bank", className: "bg-sky-50 text-sky-700" }
+                : party === "insurer"
+                ? { label: "Insurer", className: "bg-violet-50 text-violet-700" }
+                : { label: "Shared", className: "bg-slate-100 text-slate-600" };
 
             return (
               <div
@@ -198,9 +205,14 @@ export function DocumentSection({ caseData, onChanged }: DocumentSectionProps) {
               >
                 <div>
                   <div className="mb-2.5 flex items-center justify-between gap-2">
-                    <h4 className="text-xs font-semibold text-slate-900 truncate">
-                      {DOC_TYPE_LABEL[d.classified_type ?? "other"] ?? d.classified_type}
-                    </h4>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <h4 className="text-xs font-semibold text-slate-900 truncate">
+                        {DOC_TYPE_LABEL[d.classified_type ?? "other"] ?? d.classified_type}
+                      </h4>
+                      <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${partyPill.className}`}>
+                        {partyPill.label}
+                      </span>
+                    </div>
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${pill.className}`}>
                       {liveStatus?.state === "processing" ? (
                         <span className="inline-flex items-center gap-1">
