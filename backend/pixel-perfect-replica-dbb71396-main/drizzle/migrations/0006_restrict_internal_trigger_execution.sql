@@ -1,0 +1,2 @@
+REVOKE ALL ON FUNCTION public.guard_audit_sensitivity(),public.handle_new_user(),public.notify_agent_failure(),public.snapshot_rule(),public.track_investigation_changes() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.guard_audit_sensitivity(),public.handle_new_user(),public.notify_agent_failure(),public.snapshot_rule(),public.track_investigation_changes() TO service_role;

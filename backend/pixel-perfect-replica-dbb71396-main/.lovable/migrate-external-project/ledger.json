@@ -1,0 +1,107 @@
+[
+  {
+    "capability": "code",
+    "source": "uploaded TanStack archive",
+    "outcome": "Restored all source content routes and UI, preserved target TanStack versions; preview build OK and 55 tests passed.",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "schema",
+    "source": "uploaded TanStack archive",
+    "outcome": "Restored 29 source tables, routines, triggers, roles, private storage policies, and specialized knowledge collection metadata in Cloud.",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "records",
+    "source": "uploaded TanStack archive",
+    "outcome": "No production record exports supplied; example organizations and configured rules restored, not existing production cases.",
+    "status": "pending",
+    "next_action": "Attach sanitized-importable per-table CSV/JSON exports of existing records; source example cases were not imported as production records."
+  },
+  {
+    "capability": "auth identities",
+    "source": "uploaded TanStack archive",
+    "outcome": "Email and Google sign-in enabled in Cloud; temporary test account verified. Imported identity mapping and first-login linking remain pending.",
+    "status": "pending",
+    "next_action": "Attach user export with original IDs, emails, profiles, roles and organization memberships; implement secure server mapping and verify first-login email/password setup before cutover."
+  },
+  {
+    "capability": "authorization",
+    "source": "uploaded TanStack archive",
+    "outcome": "Organization RLS tested signed-in with and without memberships: case and original policy inaccessible without permissions. No public self-registration admin grant.",
+    "status": "verified",
+    "next_action": "Assign trusted administrator and existing user roles from verified user export."
+  },
+  {
+    "capability": "uploaded file bytes",
+    "source": "uploaded TanStack archive",
+    "outcome": "Private case and policy buckets restored. Test upload, signed original read, and cleanup verified. No original production file bytes provided.",
+    "status": "pending",
+    "next_action": "Attach storage originals plus metadata/path export."
+  },
+  {
+    "capability": "external providers",
+    "source": "uploaded TanStack archive",
+    "outcome": "Lovable AI Gateway and Google auth preserved; real embedding and three-agent calls verified. No payment, email application service or analytics call sites detected.",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "public endpoints",
+    "source": "uploaded TanStack archive",
+    "outcome": "No API/server routes or external callers detected in source; authenticated server functions preserved.",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "callbacks",
+    "source": "uploaded TanStack archive",
+    "outcome": "Google and email recovery paths preserved; imported-user verification and password setup require export and user interaction.",
+    "status": "pending",
+    "next_action": "Verify actual email confirmation, recovery, and Google round-trip before production cutover."
+  },
+  {
+    "capability": "webhooks",
+    "source": "uploaded TanStack archive",
+    "outcome": "No webhook source call sites detected.",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "schedules",
+    "source": "uploaded TanStack archive",
+    "outcome": "No schedules or scheduled callback targets detected; cron helper in archive was unused.",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "secrets",
+    "source": "uploaded TanStack archive",
+    "outcome": "Source .env excluded; new Cloud bindings and managed AI runtime used. No user-owned external provider secrets required by detected call sites.",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "cutover",
+    "source": "uploaded TanStack archive",
+    "outcome": "Not published; existing production domain and callers unchanged.",
+    "status": "pending",
+    "next_action": "Import production data/users/files, verify first-login linking, and publish after acceptance."
+  },
+  {
+    "capability": "verification",
+    "source": "uploaded TanStack archive",
+    "outcome": "55 tests passed; upload/index/approve/search/source bytes, new investigation and note readback, all three agent execution records, permissions and mobile checked using temporary test user. Verification rows and original bytes removed.",
+    "status": "pending",
+    "next_action": "Complete imported-user auth, production data relations, actual medical-content validation on representative originals, and production provider cutover checks."
+  },
+  {
+    "capability": "shared specialized RAG",
+    "source": "Shared RAG requirements attachment",
+    "outcome": "Fraud specialized retrieval, bank and insurance eligibility collections, read-only explanation citation re-retrieval; chunk IDs and source versions stored in each execution. Fixed institutional topic embedding queries; no borrower evidence sent to embeddings.",
+    "status": "verified",
+    "next_action": "Provide actual approved institutional originals; content screening blocks recognized clinical records but no screening guarantees detection of arbitrary sensitive text."
+  }
+]

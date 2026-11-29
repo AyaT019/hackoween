@@ -1,0 +1,73 @@
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useState } from "react";
+import { Upload, Search, RefreshCw, Check, Ban, FileText } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { PageHeader, StatusBadge } from "@/components/verity/status";
+import { PolicyCitations } from "@/components/verity/policy-citations";
+import { citationFor, KNOWLEDGE_COLLECTIONS, COLLECTION_LABELS, type KnowledgeCollection, type PolicyPassage } from "@/lib/policy-rag";
+import { ingestPolicyFn, searchPolicyFn } from "@/lib/policy.functions";
+import { can } from "@/lib/session";
+const auth = getRouteApi("/_authenticated");
+const options = queryOptions({ queryKey: ["policy-library"], queryFn: async () => {
+  const [d, o] = await Promise.all([supabase.from("knowledge_documents").select("*").order("created_at", { ascending: false }), supabase.from("organizations").select("id,name,kind").order("name")]);
+  if (d.error || o.error) throw new Error("Could not load policy library."); return { docs: d.data ?? [], orgs: o.data ?? [] };
+}});
+export const Route = createFileRoute("/_authenticated/policies")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(options),
+  head: () => ({ meta: [{ title: "Policy knowledge library — Verity" }, { name: "description", content: "Approved fraud, lending, insurance, regulatory and contractual knowledge collections." }, { property: "og:title", content: "Policy knowledge library — Verity" }, { property: "og:description", content: "Institutional policy sources and traceable compliance evidence." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  component: Policies,
+});
+const STAGES = ["Uploaded", "Text extracted", "Chunked", "Embeddings generated", "Indexed", "Ready"];
+function stage(processing: string, approval: string) {
+  const reached = processing === "indexed" ? (approval === "approved" ? 6 : 5) : processing === "processing" ? 2 : 1;
+  return STAGES.map((s, i) => (i < reached ? "✓ " : "· ") + s).join(" → ") + (processing === "failed" ? " — failed" : "");
+}
+function Policies() {
+  const { session } = auth.useRouteContext(); const { data } = useSuspenseQuery(options); const qc = useQueryClient();
+  const ingest = useServerFn(ingestPolicyFn); const search = useServerFn(searchPolicyFn);
+  const [uploadOpen, setUploadOpen] = useState(false); const [busy, setBusy] = useState(false); const [file, setFile] = useState<File | null>(null);
+  const [draft, setDraft] = useState({ title: "", organization_id: "", jurisdiction: "", product: "", version: "1", document_type: "policy", collection: "insurance_eligibility", effective_from: "", expires_on: "" });
+  const [institutionalOnly, setInstitutionalOnly] = useState(false);
+  const [filter, setFilter] = useState({ organizationId: "", product: "", jurisdiction: "", asOf: new Date().toISOString().slice(0, 10), query: "", collection: "" }); const [results, setResults] = useState<PolicyPassage[] | null>(null);
+  const admins = data.orgs.filter(o => can(session).admin || (session.orgs.some(m => m.id === o.id) && ((o.kind === "bank" && session.roles.includes("bank_admin")) || (o.kind === "insurer" && session.roles.includes("insurance_admin")))));
+  const reload = () => qc.invalidateQueries({ queryKey: ["policy-library"] });
+  async function upload() {
+    if (!institutionalOnly) return void toast.error("Confirm that the original contains institutional knowledge only, without borrower or medical records.");
+    if (!file || !draft.organization_id || !draft.title.trim() || !draft.product.trim() || !draft.jurisdiction.trim() || !draft.effective_from) return void toast.error("Complete the policy details and choose an original file.");
+    setBusy(true);
+    try {
+      const mime = file.name.toLowerCase().endsWith(".md") ? "text/markdown" : file.name.toLowerCase().endsWith(".txt") ? "text/plain" : "application/pdf";
+      const path = `${draft.organization_id}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]/g, "_")}`;
+      const up = await supabase.storage.from("policy-library").upload(path, new Blob([file], { type: mime }), { contentType: mime }); if (up.error) throw up.error;
+      const r = await supabase.from("knowledge_documents").insert({ ...draft, title: draft.title.trim(), series_key: draft.title.trim().toLowerCase(), product: draft.product.trim(), jurisdiction: draft.jurisdiction.trim(), version: Number(draft.version), expires_on: draft.expires_on || null, storage_path: path, file_name: file.name, mime_type: mime, created_by: session.userId }).select("id").single();
+      if (r.error || !r.data) throw r.error ?? new Error("Policy could not be saved.");
+      setUploadOpen(false); await reload(); const outcome = await ingest({ data: { documentId: r.data.id } }); toast.success(`Indexed ${outcome.chunks} policy sections. Awaiting approval.`);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Policy ingestion failed."); } finally { setBusy(false); await reload(); }
+  }
+  async function approval(id: string, status: string) { const r = await supabase.from("knowledge_documents").update({ approval_status: status }).eq("id", id); if (r.error) toast.error(r.error.message); else { toast.success(`Policy ${status.replace("_", " ")}`); await reload(); } }
+  async function retry(id: string) { setBusy(true); try { await ingest({ data: { documentId: id } }); } catch (e) { toast.error(e instanceof Error ? e.message : "Indexing failed."); } finally { setBusy(false); await reload(); } }
+  async function runSearch(keywordOnly = false) { setBusy(true); try { const { query, collection, ...base } = filter; const scope = { ...base, ...(collection ? { collections: [collection as KnowledgeCollection] } : {}) }; setResults(await search({ data: { scope, query, keywordOnly } })); } catch (e) { toast.error(e instanceof Error ? e.message : "Policy search failed."); } finally { setBusy(false); } }
+  return <div><PageHeader title="Policy knowledge library" actions={admins.length ? <Button onClick={() => setUploadOpen(true)}><Upload className="h-4 w-4" />Upload policy</Button> : undefined} />
+    <div className="space-y-8 p-4 sm:p-6">
+      <section className="space-y-3"><h2 className="text-base font-semibold">Policy evidence search</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-xs">Organization<select aria-label="Search organization" className="mt-1 h-9 w-full rounded-md border bg-background px-2" value={filter.organizationId} onChange={e => setFilter({ ...filter, organizationId: e.target.value })}><option value="">Choose organization</option>{data.orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+        <label className="text-xs">Product<Input aria-label="Search product" value={filter.product} onChange={e => setFilter({ ...filter, product: e.target.value })} /></label>
+        <label className="text-xs">Jurisdiction<Input aria-label="Search jurisdiction" value={filter.jurisdiction} onChange={e => setFilter({ ...filter, jurisdiction: e.target.value })} /></label>
+        <label className="text-xs">Collection<select aria-label="Search collection" className="mt-1 h-9 w-full rounded-md border bg-background px-2" value={filter.collection} onChange={e => setFilter({ ...filter, collection: e.target.value })}><option value="">All collections</option>{KNOWLEDGE_COLLECTIONS.map(c => <option key={c} value={c}>{COLLECTION_LABELS[c]}</option>)}</select></label>
+        <label className="text-xs">Applicable date<Input aria-label="Search applicable date" type="date" value={filter.asOf} onChange={e => setFilter({ ...filter, asOf: e.target.value })} /></label>
+      </div><form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); runSearch(); }}><Input aria-label="Policy question" className="min-w-48 flex-1" value={filter.query} onChange={e => setFilter({ ...filter, query: e.target.value })} placeholder="Policy question or exact clause reference" /><Button disabled={busy}><Search className="h-4 w-4" />Search</Button><Button type="button" variant="outline" disabled={busy} onClick={() => runSearch(true)}>Keyword baseline</Button></form>
+      {results && <p className="text-xs text-muted-foreground">Retrieval query: “{filter.query}” · filters: organization, product “{filter.product}”, jurisdiction “{filter.jurisdiction}”, applicable on {filter.asOf}, approved and in-force versions only</p>}
+      {results?.length === 0 && <p className="text-sm text-muted-foreground">Insufficient evidence: no applicable approved passages found.</p>}
+      {results?.map(p => <article key={p.chunk_id} className="space-y-2 border-b py-3"><PolicyCitations citations={[citationFor(p)]} /><p className="whitespace-pre-wrap text-sm">{p.content}</p><p className="text-xs text-muted-foreground">Semantic similarity: {p.similarity.toFixed(3)} · vector rank {p.vector_rank ?? "—"} · keyword rank {p.keyword_rank ?? "—"} · fused (RRF) score {p.score.toFixed(4)}</p></article>)}</section>
+      <section className="space-y-3"><h2 className="text-base font-semibold">Source documents ({data.docs.length})</h2>{!data.docs.length && <p className="text-sm text-muted-foreground">No institutional policies uploaded.</p>}
+      <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b text-xs text-muted-foreground"><tr><th className="py-2">Policy</th><th>Scope</th><th>Effective</th><th>Approval / processing</th><th>Actions</th></tr></thead><tbody>{data.docs.map(d => <tr key={d.id} className="border-b align-top"><td className="py-3 pr-3"><FileText className="mr-1 inline h-4 w-4" />{d.title}<div className="text-xs text-muted-foreground">{COLLECTION_LABELS[d.collection as KnowledgeCollection]} · v{d.version} · {d.document_type} · {d.chunk_count} sections</div>{d.error && <p className="max-w-xs text-xs text-destructive">{d.error}</p>}</td><td className="py-3 pr-3">{d.product}<div className="text-xs text-muted-foreground">{d.jurisdiction} · {data.orgs.find(o => o.id === d.organization_id)?.name}</div></td><td className="py-3 pr-3">{d.effective_from}{d.expires_on ? ` – ${d.expires_on}` : ""}</td><td className="py-3 pr-3"><StatusBadge value={d.approval_status} /><StatusBadge value={d.processing_status} /><div className="mt-1 text-xs text-muted-foreground">{stage(d.processing_status, d.approval_status)}</div></td><td className="py-3">{admins.some(o => o.id === d.organization_id) && <div className="flex flex-wrap gap-1">{d.processing_status === "failed" && <Button size="sm" variant="outline" disabled={busy} onClick={() => retry(d.id)}><RefreshCw className="h-3 w-3" />Retry indexing</Button>}{d.processing_status === "indexed" && d.approval_status === "draft" && <Button size="sm" variant="outline" onClick={() => approval(d.id, "pending_approval")}>Submit for approval</Button>}{d.processing_status === "indexed" && ["draft", "pending_approval"].includes(d.approval_status) && <><Button size="sm" variant="outline" onClick={() => approval(d.id, "approved")}><Check className="h-3 w-3" />Approve</Button><Button size="sm" variant="outline" onClick={() => approval(d.id, "rejected")}><Ban className="h-3 w-3" />Reject</Button></>}{d.approval_status === "rejected" && <Button size="sm" variant="outline" onClick={() => approval(d.id, "draft")}>Return to draft</Button>}{d.approval_status === "approved" && <><Button size="sm" variant="outline" onClick={() => approval(d.id, "superseded")}>Mark superseded</Button><Button size="sm" variant="outline" onClick={() => approval(d.id, "revoked")}><Ban className="h-3 w-3" />Revoke</Button></>}</div>}</td></tr>)}</tbody></table></div></section>
+    </div>
+    <Dialog open={uploadOpen} onOpenChange={setUploadOpen}><DialogContent className="max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>Upload institutional policy</DialogTitle></DialogHeader><div className="grid gap-3 sm:grid-cols-2">{([['title','Policy title'],['product','Product'],['jurisdiction','Jurisdiction'],['version','Version'],['effective_from','Effective date'],['expires_on','Expiration date']] as const).map(([k,l]) => <label key={k} className="text-xs">{l}<Input aria-label={l} type={k === 'effective_from' || k === 'expires_on' ? 'date' : k === 'version' ? 'number' : 'text'} value={draft[k]} onChange={e => setDraft({ ...draft, [k]: e.target.value })} /></label>)}<label className="text-xs">Organization<select aria-label="Policy organization" className="mt-1 h-9 w-full rounded-md border bg-background px-2" value={draft.organization_id} onChange={e => setDraft({ ...draft, organization_id: e.target.value })}><option value="">Choose organization</option>{admins.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label><label className="text-xs">Collection<select aria-label="Policy collection" className="mt-1 h-9 w-full rounded-md border bg-background px-2" value={draft.collection} onChange={e => setDraft({ ...draft, collection: e.target.value })}>{KNOWLEDGE_COLLECTIONS.map(c => <option key={c} value={c}>{COLLECTION_LABELS[c]}</option>)}</select></label><label className="text-xs">Document type<select aria-label="Policy document type" className="mt-1 h-9 w-full rounded-md border bg-background px-2" value={draft.document_type} onChange={e => setDraft({ ...draft, document_type: e.target.value })}>{['policy','product_conditions','regulation','procedure','contract'].map(t => <option key={t}>{t}</option>)}</select></label><label className="text-xs sm:col-span-2">Original PDF, Markdown or text file<input className="mt-2 block w-full text-sm" aria-label="Policy original file" type="file" accept=".pdf,.md,.txt" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label><label className="flex items-start gap-2 text-xs sm:col-span-2"><input type="checkbox" aria-label="Institutional knowledge only" checked={institutionalOnly} onChange={e => setInstitutionalOnly(e.target.checked)} />This original contains only institutional knowledge, with no borrower records or sensitive medical information.</label></div><Button onClick={upload} disabled={busy}><Upload className="h-4 w-4" />Upload and index</Button></DialogContent></Dialog>
+  </div>;
+}

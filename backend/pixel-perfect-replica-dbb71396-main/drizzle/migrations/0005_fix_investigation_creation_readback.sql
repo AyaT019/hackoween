@@ -1,0 +1,2 @@
+DROP POLICY "Read accessible investigations" ON public.investigations;
+CREATE POLICY "Read accessible investigations" ON public.investigations FOR SELECT TO authenticated USING(public.has_role(auth.uid(),'platform_admin') OR bank_org_id IN(SELECT public.user_org_ids()) OR insurer_org_id IN(SELECT public.user_org_ids()));

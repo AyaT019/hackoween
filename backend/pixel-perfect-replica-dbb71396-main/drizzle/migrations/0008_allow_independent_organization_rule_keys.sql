@@ -1,0 +1,2 @@
+ALTER TABLE public.verification_rules DROP CONSTRAINT verification_rules_key_key;
+CREATE UNIQUE INDEX verification_rules_scope_key ON public.verification_rules(key,organization_id,product) NULLS NOT DISTINCT;

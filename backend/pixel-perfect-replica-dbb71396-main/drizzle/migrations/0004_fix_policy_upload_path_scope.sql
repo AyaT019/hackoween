@@ -1,0 +1,2 @@
+DROP POLICY "Upload policy originals" ON storage.objects;
+CREATE POLICY "Upload policy originals" ON storage.objects FOR INSERT TO authenticated WITH CHECK(bucket_id='policy-library' AND EXISTS(SELECT 1 FROM public.organizations o WHERE o.id::text=(storage.foldername(storage.objects.name))[1] AND public.is_org_admin(o.id)));
