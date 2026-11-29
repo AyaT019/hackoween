@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const PIPELINE_API = process.env.NEXT_PUBLIC_PIPELINE_API_URL ?? "http://localhost:3001";
+const PIPELINE_API = process.env.NEXT_PUBLIC_PIPELINE_API_URL ?? "http://localhost:3005";
 
 export async function POST(req: NextRequest) {
   try {
