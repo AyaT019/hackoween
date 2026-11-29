@@ -149,7 +149,10 @@ export function CasesQueueView({
                   (inv.borrowers as unknown as { full_name: string } | null)?.full_name ?? "—";
                 const docs = (inv.documents as unknown as Array<{ id: string; classified_type?: string | null; replaced_by?: string | null }> | null) ?? [];
                 const activeDocs = docs.filter((d) => !d.replaced_by);
-                const partyBadge = CASE_PARTY_BADGE[detectCaseParty(activeDocs, Boolean(inv.loans), Boolean(inv.insurance_applications))];
+                const fields = (inv.extracted_fields as unknown as Array<{ field_key?: string | null; value?: string | null; superseded?: boolean | null }> | null) ?? [];
+                const loan = inv.loans as unknown as { loan_reference?: string | null; amount?: number | null } | null;
+                const ins = inv.insurance_applications as unknown as { policy_number?: string | null; insured_amount?: number | null } | null;
+                const partyBadge = CASE_PARTY_BADGE[detectCaseParty(activeDocs, fields, loan, ins, Boolean(inv.health_declarations))];
                 return (
                   <tr key={inv.id} className={isSelected ? "bg-slate-50/80" : "hover:bg-slate-50/60"}>
                     <td className="whitespace-nowrap px-4 py-3 font-mono font-medium text-slate-700">

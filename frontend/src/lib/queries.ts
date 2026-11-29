@@ -5,7 +5,7 @@ export async function listInvestigations() {
   const { data, error } = await supabase
     .from("investigations")
     .select(
-      "id,reference,status,final_resolution,analysis_status,is_demo,created_at,updated_at,assigned_to,borrowers(full_name),loans(loan_reference,amount,currency),insurance_applications(policy_number),documents(id,classified_type,replaced_by)"
+      "id,reference,status,final_resolution,analysis_status,is_demo,created_at,updated_at,assigned_to,borrowers(full_name),loans(loan_reference,amount,currency),insurance_applications(policy_number,insured_amount),health_declarations(id),documents(id,classified_type,replaced_by),extracted_fields(field_key,value,superseded)"
     )
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -32,6 +32,48 @@ const INSURER_DOC_TYPES = new Set([
   "insurance_application",
   "insurance_policy",
   "premium_schedule",
+  "medical",
+]);
+
+const BANK_ONLY_FIELDS = new Set([
+  "id_type",
+  "nationality",
+  "employer_name",
+  "monthly_income",
+  "net_monthly_income",
+  "gross_monthly_income",
+  "declared_monthly_income",
+  "annual_salary",
+  "pay_period_end",
+  "contract_type",
+  "employment_start_date",
+  "bank_iban",
+  "loan_reference",
+  "loan_amount",
+  "loan_duration_months",
+  "loan_start_date",
+  "loan_end_date",
+  "loan_purpose",
+  "existing_monthly_debts",
+  "monthly_installment",
+  "installment_count",
+]);
+
+const INSURER_ONLY_FIELDS = new Set([
+  "policy_number",
+  "insured_amount",
+  "coverage_start",
+  "coverage_end",
+  "premium_amount",
+  "height_cm",
+  "weight_kg",
+  "bmi",
+  "smoker",
+  "has_chronic_condition",
+  "has_hospitalization_5y",
+  "has_dangerous_activity",
+  "signature_present",
+  "date_signed",
 ]);
 
 export function documentParty(classifiedType: string | null | undefined): "bank" | "insurer" | "shared" {
@@ -43,23 +85,41 @@ export function documentParty(classifiedType: string | null | undefined): "bank"
 
 export function detectCaseParty(
   docs: Array<{ classified_type?: string | null; replaced_by?: string | null }> | null | undefined,
-  hasLoan?: boolean,
-  hasInsurance?: boolean
+  fields?: Array<{ field_key?: string | null; value?: string | null; superseded?: boolean | null }> | null,
+  loan?: { loan_reference?: string | null; amount?: number | null } | null,
+  insurance?: { policy_number?: string | null; insured_amount?: number | null } | null,
+  hasHealth?: boolean
 ): CaseParty {
-  const active = (docs ?? []).filter((d) => !d.replaced_by);
-  let hasBankDoc = false;
-  let hasInsurerDoc = false;
-  for (const d of active) {
-    const side = documentParty(d.classified_type);
-    if (side === "bank") hasBankDoc = true;
-    if (side === "insurer") hasInsurerDoc = true;
+  let hasBank = false;
+  let hasInsurer = false;
+
+  // 1. Detect from extracted data fields (source of truth from Bank & Insurer policies)
+  for (const f of fields ?? []) {
+    if (f.superseded || !f.field_key || f.value === null || f.value === undefined || f.value === "") continue;
+    if (BANK_ONLY_FIELDS.has(f.field_key)) hasBank = true;
+    if (INSURER_ONLY_FIELDS.has(f.field_key)) hasInsurer = true;
   }
-  if (hasBankDoc && hasInsurerDoc) return "both";
-  if (hasBankDoc) return "bank";
-  if (hasInsurerDoc) return "insurer";
-  if (hasLoan && hasInsurance) return "both";
-  if (hasLoan) return "bank";
-  if (hasInsurance) return "insurer";
+
+  // 2. Detect from active classified documents
+  for (const d of docs ?? []) {
+    if (d.replaced_by) continue;
+    const side = documentParty(d.classified_type);
+    if (side === "bank") hasBank = true;
+    if (side === "insurer") hasInsurer = true;
+  }
+
+  if (hasBank && hasInsurer) return "both";
+  if (hasBank) return "bank";
+  if (hasInsurer) return "insurer";
+
+  // 3. Fallback: only count loan/insurance rows if they contain real non-empty values
+  const hasRealLoan = Boolean(loan && ((loan.amount ?? 0) > 0 || Boolean(loan.loan_reference?.trim())));
+  const hasRealIns = Boolean(
+    hasHealth || (insurance && ((insurance.insured_amount ?? 0) > 0 || Boolean(insurance.policy_number?.trim())))
+  );
+  if (hasRealLoan && hasRealIns) return "both";
+  if (hasRealLoan) return "bank";
+  if (hasRealIns) return "insurer";
   return "unknown";
 }
 

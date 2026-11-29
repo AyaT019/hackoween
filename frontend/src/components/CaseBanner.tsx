@@ -49,8 +49,10 @@ export function CaseBanner({ investigation, caseData }: CaseBannerProps) {
 
   const party = detectCaseParty(
     caseData?.documents ?? (investigation.documents as Array<{ classified_type?: string | null; replaced_by?: string | null }> | undefined),
-    Boolean(loan),
-    Boolean(investigation.insurance_applications)
+    caseData?.fields ?? (investigation.extracted_fields as Array<{ field_key?: string | null; value?: string | null; superseded?: boolean | null }> | undefined),
+    caseData?.loan ?? loan,
+    caseData?.insurance ?? (investigation.insurance_applications as unknown as { policy_number?: string | null; insured_amount?: number | null } | null),
+    Boolean(caseData?.health || investigation.health_declarations)
   );
   const partyBadge = CASE_PARTY_BADGE[party];
 
