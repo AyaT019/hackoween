@@ -252,3 +252,46 @@ export async function loadDashboardStats() {
     suspicious: susp.count ?? 0,
   };
 }
+
+// ─── Delete a document (DB + Storage + Audit) ─────────────────────────────────
+export async function deleteDocument(
+  investigationId: string,
+  documentId: string,
+  fileName?: string,
+  storagePath?: string
+) {
+  if (storagePath) {
+    await supabase.storage.from("case-documents").remove([storagePath]);
+  }
+  const { error } = await supabase.from("documents").delete().eq("id", documentId);
+  if (error) throw error;
+
+  await supabase.from("audit_events").insert({
+    investigation_id: investigationId,
+    actor_id: "00000000-0000-0000-0000-000000000000",
+    event_type: "document.removed",
+    details: { document_id: documentId, file_name: fileName },
+  });
+}
+
+// ─── Delete an entire investigation (cascades to child tables + cleans storage) ─
+export async function deleteInvestigation(investigationId: string) {
+  const { data: docs } = await supabase
+    .from("documents")
+    .select("storage_path")
+    .eq("investigation_id", investigationId);
+
+  const paths = (docs ?? [])
+    .map((d) => d.storage_path)
+    .filter((p): p is string => Boolean(p));
+
+  if (paths.length > 0) {
+    await supabase.storage.from("case-documents").remove(paths);
+  }
+
+  const { error } = await supabase
+    .from("investigations")
+    .delete()
+    .eq("id", investigationId);
+  if (error) throw error;
+}

@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertTriangle, ArrowRight, CheckCircle2, FolderPlus, Search } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, FolderPlus, Loader2, Search, Trash2 } from "lucide-react";
 import type { InvestigationRow } from "@/lib/queries";
 
 interface CasesQueueViewProps {
   investigations: InvestigationRow[];
   selectedId: string | null;
   onInspectCase: (id: string) => void;
+  onDeleteCase: (id: string) => Promise<void>;
   onOpenUploadModal: () => void;
 }
 
@@ -17,10 +18,12 @@ export function CasesQueueView({
   investigations,
   selectedId,
   onInspectCase,
+  onDeleteCase,
   onOpenUploadModal,
 }: CasesQueueViewProps) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<QueueFilter>("all");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   function categoryOf(inv: InvestigationRow): QueueFilter {
     if (inv.status === "completed" || inv.status === "rejected") return "completed";
@@ -162,13 +165,36 @@ export function CasesQueueView({
                       </span>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => onInspectCase(inv.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-900 hover:text-white"
-                      >
-                        Open <ArrowRight className="h-3 w-3" />
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onInspectCase(inv.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-900 hover:text-white"
+                        >
+                          Open <ArrowRight className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === inv.id}
+                          onClick={async () => {
+                            if (!window.confirm(`Delete investigation "${borrowerName}"?`)) return;
+                            setDeletingId(inv.id);
+                            try {
+                              await onDeleteCase(inv.id);
+                            } finally {
+                              setDeletingId(null);
+                            }
+                          }}
+                          className="inline-flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-100 disabled:opacity-50"
+                          title="Delete investigation"
+                        >
+                          {deletingId === inv.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

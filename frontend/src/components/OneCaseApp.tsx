@@ -11,6 +11,7 @@ import { DecisionAndAuditSection } from "@/components/DecisionAndAuditSection";
 import { KpiRow } from "@/components/KpiRow";
 import { UploadCaseModal } from "@/components/UploadCaseModal";
 import {
+  deleteInvestigation,
   listInvestigations,
   loadInvestigation,
   loadDashboardStats,
@@ -208,6 +209,14 @@ export function OneCaseApp() {
                   onInspectCase={(id) => {
                     setSelectedId(id);
                     setActiveTab("dashboard");
+                  }}
+                  onDeleteCase={async (id) => {
+                    await deleteInvestigation(id);
+                    if (selectedId === id) {
+                      setSelectedId(null);
+                      setCaseData(null);
+                    }
+                    await refreshList();
                   }}
                   onOpenUploadModal={() => setUploadModalOpen(true)}
                 />

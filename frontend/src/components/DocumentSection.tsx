@@ -4,7 +4,7 @@ import React, { useRef, useState } from "react";
 import { CheckCircle2, Eye, FileImage, Loader2, Trash2, Upload, X } from "lucide-react";
 import type { CaseData } from "@/lib/queries";
 import { supabase } from "@/lib/supabase";
-import { signedUrl } from "@/lib/queries";
+import { deleteDocument, signedUrl } from "@/lib/queries";
 import { processDocument } from "@/lib/pipeline";
 
 const DOC_TYPE_LABEL: Record<string, string> = {
@@ -36,6 +36,7 @@ export function DocumentSection({ caseData, onChanged }: DocumentSectionProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [category, setCategory] = useState("identity");
   // Track per-document processing state: docId -> "processing" | "done" | "failed" | message
   const [processingStatus, setProcessingStatus] = useState<Record<string, { state: "processing" | "done" | "failed"; msg: string }>>({});
@@ -56,6 +57,25 @@ export function DocumentSection({ caseData, onChanged }: DocumentSectionProps) {
       } finally {
         setPreviewLoading(false);
       }
+    }
+  }
+
+  async function handleDelete(doc: Doc) {
+    if (!caseData.inv) return;
+    if (!window.confirm("Delete this document?")) return;
+    setDeletingId(doc.id);
+    try {
+      await deleteDocument(
+        caseData.inv.id,
+        doc.id,
+        (doc as { file_name?: string }).file_name,
+        (doc as { storage_path?: string }).storage_path
+      );
+      onChanged();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Failed to delete document");
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -210,14 +230,29 @@ export function DocumentSection({ caseData, onChanged }: DocumentSectionProps) {
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => openPreview(doc)}
-                  className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
-                >
-                  <Eye className="h-3.5 w-3.5 text-slate-400" />
-                  View
-                </button>
+                <div className="mt-3 flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openPreview(doc)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <Eye className="h-3.5 w-3.5 text-slate-400" />
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(doc)}
+                    disabled={deletingId === doc.id}
+                    className="inline-flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-600 transition hover:bg-rose-100 disabled:opacity-50"
+                    title="Delete document"
+                  >
+                    {deletingId === doc.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
               </div>
             );
           })}
