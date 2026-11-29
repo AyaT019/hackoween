@@ -44,6 +44,7 @@ export function DecisionAndAuditSection({
   const [reviewerName, setReviewerName] = useState("Reviewer");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
   const [caseFilter, setCaseFilter] = useState<"selected" | "all">(
     fullAuditView ? "all" : "selected"
   );
@@ -53,6 +54,7 @@ export function DecisionAndAuditSection({
   async function handleDecision(action: "approved" | "rejected" | "awaiting_review") {
     if (!caseData.inv) return;
     setBusy(true);
+    setDecisionError(null);
     try {
       const defaultComments: Record<typeof action, string> = {
         approved: `Investigation approved after human verification.`,
@@ -67,6 +69,8 @@ export function DecisionAndAuditSection({
       );
       setComment("");
       onChanged();
+    } catch (e) {
+      setDecisionError(e instanceof Error ? e.message : "Failed to save decision.");
     } finally {
       setBusy(false);
     }
@@ -84,6 +88,11 @@ export function DecisionAndAuditSection({
         </p>
 
         <div className="mt-4 space-y-3.5">
+          {decisionError && (
+            <div className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {decisionError}
+            </div>
+          )}
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600">Reviewer Name</label>
             <input

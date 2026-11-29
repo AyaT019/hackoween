@@ -52,11 +52,12 @@ export function CasesQueueView({
   ];
 
   const statusBadge = (inv: InvestigationRow) => {
+    if (inv.status === "completed" && inv.final_resolution === "rejected") {
+      return { label: "Rejected", className: "bg-rose-50 text-rose-700" };
+    }
     switch (inv.status) {
       case "completed":
         return { label: "Completed", className: "bg-emerald-50 text-emerald-700" };
-      case "rejected":
-        return { label: "Rejected", className: "bg-slate-100 text-slate-700" };
       case "awaiting_review":
         return { label: "Awaiting Review", className: "bg-amber-50 text-amber-700" };
       case "processing":

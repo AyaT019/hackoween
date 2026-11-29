@@ -24,27 +24,28 @@ export function CaseBanner({ investigation, caseData }: CaseBannerProps) {
   const hasFlags = openFindings !== null && openFindings.length > 0;
   const isPending = caseData === null;
 
-  const statusLabel =
-    investigation.status === "completed"
-      ? "Completed"
-      : investigation.status === "rejected"
-      ? "Rejected"
-      : investigation.status === "awaiting_review"
-      ? "Awaiting Review"
-      : isPending
-      ? "Loading..."
-      : hasFlags
-      ? "Urgent"
-      : "In Progress";
+  const isRejected =
+    investigation.status === "completed" && investigation.final_resolution === "rejected";
 
-  const statusClass =
-    investigation.status === "completed"
-      ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
-      : investigation.status === "rejected"
-      ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200"
-      : hasFlags
-      ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200"
-      : "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200";
+  const statusLabel = isRejected
+    ? "Rejected"
+    : investigation.status === "completed"
+    ? "Completed"
+    : investigation.status === "awaiting_review"
+    ? "Awaiting Review"
+    : isPending
+    ? "Loading..."
+    : hasFlags
+    ? "Urgent"
+    : "In Progress";
+
+  const statusClass = isRejected
+    ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200"
+    : investigation.status === "completed"
+    ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
+    : hasFlags
+    ? "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200"
+    : "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200";
 
   return (
     <div className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm sm:flex-row sm:items-center">

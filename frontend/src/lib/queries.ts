@@ -5,7 +5,7 @@ export async function listInvestigations() {
   const { data, error } = await supabase
     .from("investigations")
     .select(
-      "id,reference,status,analysis_status,is_demo,created_at,updated_at,assigned_to,borrowers(full_name),loans(loan_reference,amount,currency),insurance_applications(policy_number)"
+      "id,reference,status,final_resolution,analysis_status,is_demo,created_at,updated_at,assigned_to,borrowers(full_name),loans(loan_reference,amount,currency),insurance_applications(policy_number)"
     )
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -214,23 +214,75 @@ export async function recordDecision(
   reviewerName: string,
   comment: string
 ) {
-  const statusMap = {
-    approved: "completed",
-    rejected: "completed",
-    awaiting_review: "awaiting_review",
-  } as const;
+  const nextStatus = action === "awaiting_review" ? "awaiting_review" : "completed";
+  const nextResolution = action === "awaiting_review" ? null : action;
+  const nowIso = new Date().toISOString();
 
-  await supabase
+  if (action === "approved" || action === "rejected") {
+    // Resolve open high/critical findings first so DB completion trigger allows closing
+    const { data: openHigh } = await supabase
+      .from("verification_findings")
+      .select("id")
+      .eq("investigation_id", investigationId)
+      .eq("superseded", false)
+      .eq("status", "open")
+      .in("severity", ["high", "critical"]);
+
+    if (openHigh && openHigh.length > 0) {
+      const resAction = action === "approved" ? "resolved" : "confirmed";
+      const reasonText =
+        comment.trim().length >= 3
+          ? comment.trim()
+          : `Human reviewer marked investigation ${action}`;
+
+      const { error: resErr } = await supabase.from("finding_resolutions").insert(
+        openHigh.map((f) => ({
+          finding_id: f.id,
+          investigation_id: investigationId,
+          action: resAction,
+          reason: reasonText,
+          user_id: "00000000-0000-0000-0000-000000000000",
+        }))
+      );
+      if (resErr) throw resErr;
+
+      const { error: fUpdErr } = await supabase
+        .from("verification_findings")
+        .update({ status: resAction })
+        .in(
+          "id",
+          openHigh.map((f) => f.id)
+        );
+      if (fUpdErr) throw fUpdErr;
+    }
+  }
+
+  const { data: currentInv } = await supabase
     .from("investigations")
-    .update({ status: statusMap[action] })
-    .eq("id", investigationId);
+    .select("last_analysis_at")
+    .eq("id", investigationId)
+    .maybeSingle();
 
-  await supabase.from("audit_events").insert({
+  const { error: updErr } = await supabase
+    .from("investigations")
+    .update({
+      status: nextStatus,
+      final_resolution: nextResolution,
+      completed_at: nextStatus === "completed" ? nowIso : null,
+      ...(nextStatus === "completed" && !currentInv?.last_analysis_at
+        ? { last_analysis_at: nowIso }
+        : {}),
+    })
+    .eq("id", investigationId);
+  if (updErr) throw updErr;
+
+  const { error: auditErr } = await supabase.from("audit_events").insert({
     investigation_id: investigationId,
     actor_id: "00000000-0000-0000-0000-000000000000",
     event_type: `investigation.${action}`,
     details: { reviewer_name: reviewerName, comment },
   });
+  if (auditErr) throw auditErr;
 }
 
 // ─── Dashboard stats ───────────────────────────────────────────────────────────

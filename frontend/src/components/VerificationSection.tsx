@@ -79,7 +79,11 @@ export function VerificationSection({
       });
       onAnalysisComplete?.();
     } catch (e) {
-      setRunError(e instanceof Error ? e.message : "Analysis failed");
+      const raw = e instanceof Error ? e.message : "Analysis failed";
+      const safeMsg = /lovable|SUPABASE_SERVICE_ROLE_KEY/i.test(raw)
+        ? "AI pipeline service is currently unavailable — you can still manage cases, documents, and decisions normally."
+        : raw;
+      setRunError(safeMsg);
     } finally {
       setRunning(false);
     }

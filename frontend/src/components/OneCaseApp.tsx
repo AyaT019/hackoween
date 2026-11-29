@@ -78,12 +78,18 @@ export function OneCaseApp() {
 
   // ── KPI metrics derived from live data ────────────────────────────────────
   const count = (s: string) => investigations.filter((r) => r.status === s).length;
+  const rejectedCount = investigations.filter(
+    (r) => r.status === "completed" && r.final_resolution === "rejected"
+  ).length;
+  const approvedCount = investigations.filter(
+    (r) => r.status === "completed" && r.final_resolution !== "rejected"
+  ).length;
   const kpi = {
     totalCases: investigations.length,
     urgentCount: stats.discrepancies,
     awaitingCount: count("awaiting_review"),
-    solved: count("completed"),
-    rejected: count("rejected") ?? 0,
+    solved: approvedCount,
+    rejected: rejectedCount,
     reviewedCount: count("completed"),
     completionRate:
       investigations.length > 0

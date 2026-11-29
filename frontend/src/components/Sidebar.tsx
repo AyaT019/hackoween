@@ -38,16 +38,10 @@ const NAV_ITEMS: Array<{
   { id: "audit", label: "Audit Log", icon: History },
 ];
 
-function statusCategory(status: string): "urgent" | "awaiting" | "completed" {
-  if (status === "completed" || status === "rejected") return "completed";
-  if (status === "awaiting_review") return "awaiting";
-  return "awaiting";
-}
-
-function dotColor(status: string) {
-  if (status === "completed") return "bg-emerald-500";
-  if (status === "rejected") return "bg-slate-400";
-  if (status === "awaiting_review") return "bg-amber-400";
+function dotColor(inv: InvestigationRow) {
+  if (inv.status === "completed" && inv.final_resolution === "rejected") return "bg-rose-500";
+  if (inv.status === "completed") return "bg-emerald-500";
+  if (inv.status === "awaiting_review") return "bg-amber-400";
   return "bg-slate-300";
 }
 
@@ -86,7 +80,7 @@ export function Sidebar({
             {inv.reference ?? inv.id.slice(0, 12)}
           </p>
         </div>
-        <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor(inv.status)}`} />
+        <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor(inv)}`} />
       </button>
     );
   };
