@@ -1,64 +1,53 @@
 "use client";
 
 import React from "react";
-import { KpiMetrics } from "@/types/onecase";
 
-interface KpiRowProps {
-  metrics: KpiMetrics;
+export interface KpiMetrics {
+  totalCases: number;
+  urgentCount: number;
+  awaitingCount: number;
+  solved: number;
+  rejected: number;
+  reviewedCount: number;
+  completionRate: number;
 }
 
-export function KpiRow({ metrics }: KpiRowProps) {
+export function KpiRow({ metrics }: { metrics: KpiMetrics }) {
   return (
     <section
       aria-label="Operations KPI Summary"
       className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6"
     >
-      {/* 1. Total of Cases */}
       <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-4 shadow-sm">
-        <p className="text-xs font-medium text-slate-500">Total of Cases</p>
-        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
-          {metrics.totalCases}
-        </p>
+        <p className="text-xs font-medium text-slate-500">Total Investigations</p>
+        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{metrics.totalCases}</p>
         <p className="mt-1 text-xs text-slate-400">All dossiers</p>
       </div>
 
-      {/* 2. Urgent */}
       <div className="rounded-xl border border-rose-200/90 bg-white px-4 py-4 shadow-sm">
-        <p className="text-xs font-medium text-rose-700">Urgent</p>
-        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
-          {metrics.urgentCount}
-        </p>
-        <p className="mt-1 text-xs text-rose-600/80">Flagged conflicts</p>
+        <p className="text-xs font-medium text-rose-700">Discrepancies</p>
+        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{metrics.urgentCount}</p>
+        <p className="mt-1 text-xs text-rose-600/80">Open findings</p>
       </div>
 
-      {/* 3. Awaiting */}
       <div className="rounded-xl border border-amber-200/90 bg-white px-4 py-4 shadow-sm">
-        <p className="text-xs font-medium text-amber-700">Awaiting</p>
-        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
-          {metrics.awaitingCount}
-        </p>
-        <p className="mt-1 text-xs text-amber-600/80">Pending sign-off</p>
+        <p className="text-xs font-medium text-amber-700">Awaiting Review</p>
+        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{metrics.awaitingCount}</p>
+        <p className="mt-1 text-xs text-amber-600/80">Pending decision</p>
       </div>
 
-      {/* 4. Solved */}
       <div className="rounded-xl border border-emerald-200/80 bg-white px-4 py-4 shadow-sm">
-        <p className="text-xs font-medium text-emerald-700">Solved</p>
-        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
-          {metrics.solved}
-        </p>
-        <p className="mt-1 text-xs text-emerald-600/80">Approved cases</p>
+        <p className="text-xs font-medium text-emerald-700">Completed</p>
+        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{metrics.solved}</p>
+        <p className="mt-1 text-xs text-emerald-600/80">Approved &amp; closed</p>
       </div>
 
-      {/* 5. Rejected */}
       <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-4 shadow-sm">
         <p className="text-xs font-medium text-slate-600">Rejected</p>
-        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">
-          {metrics.rejected}
-        </p>
-        <p className="mt-1 text-xs text-slate-400">Declined cases</p>
+        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{metrics.rejected}</p>
+        <p className="mt-1 text-xs text-slate-400">Declined</p>
       </div>
 
-      {/* 6. Completion Rate */}
       <div className="rounded-xl border border-slate-200/80 bg-white px-4 py-4 shadow-sm">
         <div className="flex items-center justify-between">
           <p className="text-xs font-medium text-slate-500">Completion Rate</p>
@@ -75,7 +64,6 @@ export function KpiRow({ metrics }: KpiRowProps) {
           aria-valuenow={metrics.completionRate}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="Completion Rate"
         >
           <div
             className="h-full rounded-full bg-emerald-600 transition-all duration-500"

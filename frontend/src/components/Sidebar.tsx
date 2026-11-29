@@ -11,14 +11,15 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { CaseRecord, NavTab } from "@/types/onecase";
+import type { NavTab } from "@/components/OneCaseApp";
+import type { InvestigationRow } from "@/lib/queries";
 
 interface SidebarProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
-  cases: CaseRecord[];
-  selectedCaseId: string | null;
-  onSelectCase: (caseId: string) => void;
+  investigations: InvestigationRow[];
+  selectedId: string | null;
+  onSelectCase: (id: string) => void;
   onOpenUploadModal: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -37,60 +38,61 @@ const NAV_ITEMS: Array<{
   { id: "audit", label: "Audit Log", icon: History },
 ];
 
+function statusCategory(status: string): "urgent" | "awaiting" | "completed" {
+  if (status === "completed" || status === "rejected") return "completed";
+  if (status === "awaiting_review") return "awaiting";
+  return "awaiting";
+}
+
+function dotColor(status: string) {
+  if (status === "completed") return "bg-emerald-500";
+  if (status === "rejected") return "bg-slate-400";
+  if (status === "awaiting_review") return "bg-amber-400";
+  return "bg-slate-300";
+}
+
 export function Sidebar({
   activeTab,
   onSelectTab,
-  cases,
-  selectedCaseId,
+  investigations,
+  selectedId,
   onSelectCase,
   onOpenUploadModal,
   mobileOpen,
   onCloseMobile,
   auditCount,
 }: SidebarProps) {
-  const selectedCase = cases.find((c) => c.id === selectedCaseId) ?? cases[0];
-
-  const isOpenStatus = (c: CaseRecord) =>
-    c.status === "awaiting" || c.status === "docs_requested";
-
-  const urgentCases = cases.filter(
-    (c) => isOpenStatus(c) && c.flags.length > 0
-  );
-  const awaitingCases = cases.filter(
-    (c) => isOpenStatus(c) && c.flags.length === 0
-  );
-  const closedCases = cases.filter((c) => !isOpenStatus(c));
-
-  const renderCaseButton = (c: CaseRecord, dotClass: string) => {
-    const isSelected = c.id === selectedCase?.id;
+  const renderCaseButton = (inv: InvestigationRow) => {
+    const isSelected = inv.id === selectedId;
+    const name =
+      (inv.borrowers as unknown as { full_name: string } | null)?.full_name ??
+      inv.reference ??
+      inv.id.slice(0, 8);
     return (
       <button
-        key={c.id}
+        key={inv.id}
         type="button"
         onClick={() => {
-          onSelectCase(c.id);
+          onSelectCase(inv.id);
           onCloseMobile();
         }}
         className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition ${
-          isSelected
-            ? "bg-slate-900 text-white"
-            : "text-slate-700 hover:bg-slate-100"
+          isSelected ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
         }`}
       >
         <div className="min-w-0 pr-2">
-          <p className="truncate font-medium">{c.applicantName}</p>
-          <p
-            className={`font-mono text-[10px] ${
-              isSelected ? "text-slate-300" : "text-slate-400"
-            }`}
-          >
-            {c.caseNumber}
+          <p className="truncate font-medium">{name}</p>
+          <p className={`font-mono text-[10px] ${isSelected ? "text-slate-300" : "text-slate-400"}`}>
+            {inv.reference ?? inv.id.slice(0, 12)}
           </p>
         </div>
-        <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+        <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor(inv.status)}`} />
       </button>
     );
   };
+
+  const open = investigations.filter((i) => i.status !== "completed" && i.status !== "rejected");
+  const closed = investigations.filter((i) => i.status === "completed" || i.status === "rejected");
 
   const sidebarBody = (
     <aside className="flex h-full w-64 flex-col border-r border-slate-200/90 bg-white">
@@ -101,12 +103,8 @@ export function Sidebar({
             <ShieldCheck className="h-5 w-5 text-emerald-400" />
           </div>
           <div>
-            <span className="block text-sm font-bold tracking-tight text-slate-900">
-              OneCase
-            </span>
-            <span className="block text-[11px] text-slate-500">
-              Shared Decision Support
-            </span>
+            <span className="block text-sm font-bold tracking-tight text-slate-900">OneCase</span>
+            <span className="block text-[11px] text-slate-500">Shared Decision Support</span>
           </div>
         </div>
         <button
@@ -119,7 +117,7 @@ export function Sidebar({
         </button>
       </div>
 
-      {/* Primary Upload CTA */}
+      {/* Upload CTA */}
       <div className="px-4 pb-4">
         <button
           type="button"
@@ -130,19 +128,18 @@ export function Sidebar({
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800"
         >
           <FolderPlus className="h-4 w-4 text-emerald-400" />
-          Upload Cases
+          New Investigation
         </button>
       </div>
 
-      {/* Navigation Links */}
+      {/* Nav */}
       <nav className="space-y-1 px-3">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
-          let count: number | null = null;
-          if (item.id === "cases" && cases.length > 0) count = cases.length;
-          if (item.id === "audit" && auditCount > 0) count = auditCount;
-
+          let badge: number | null = null;
+          if (item.id === "cases" && investigations.length > 0) badge = investigations.length;
+          if (item.id === "audit" && auditCount > 0) badge = auditCount;
           return (
             <button
               key={item.id}
@@ -158,82 +155,47 @@ export function Sidebar({
               }`}
             >
               <span className="flex items-center gap-2.5">
-                <Icon
-                  className={`h-4 w-4 ${
-                    isActive ? "text-slate-900" : "text-slate-400"
-                  }`}
-                />
+                <Icon className={`h-4 w-4 ${isActive ? "text-slate-900" : "text-slate-400"}`} />
                 {item.label}
               </span>
-              {count !== null && (
-                <span className="text-xs font-medium text-slate-400">
-                  {count}
-                </span>
+              {badge !== null && (
+                <span className="text-xs font-medium text-slate-400">{badge}</span>
               )}
             </button>
           );
         })}
       </nav>
 
-      {/* Separated Urgent vs Awaiting Case Switcher */}
+      {/* Case switcher */}
       <div className="mt-6 flex-1 space-y-4 overflow-y-auto border-t border-slate-100 px-4 py-4">
-        {cases.length === 0 ? (
+        {investigations.length === 0 ? (
           <p className="text-xs leading-relaxed text-slate-400">
-            No cases yet. Click Upload Cases to add one or many dossiers.
+            No investigations yet. Click New Investigation to begin.
           </p>
         ) : (
           <>
-            <div>
-              <p className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-rose-600">
-                <span>Urgent</span>
-                <span>{urgentCases.length}</span>
-              </p>
-              {urgentCases.length === 0 ? (
-                <p className="px-1 text-[11px] text-slate-400">None</p>
-              ) : (
-                <div className="space-y-1">
-                  {urgentCases.map((c) => renderCaseButton(c, "bg-rose-500"))}
-                </div>
-              )}
-            </div>
-
-            <div>
-              <p className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-amber-600">
-                <span>Awaiting</span>
-                <span>{awaitingCases.length}</span>
-              </p>
-              {awaitingCases.length === 0 ? (
-                <p className="px-1 text-[11px] text-slate-400">None</p>
-              ) : (
-                <div className="space-y-1">
-                  {awaitingCases.map((c) =>
-                    renderCaseButton(c, "bg-amber-400")
-                  )}
-                </div>
-              )}
-            </div>
-
-            {closedCases.length > 0 && (
+            {open.length > 0 && (
+              <div>
+                <p className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-amber-600">
+                  <span>Open</span>
+                  <span>{open.length}</span>
+                </p>
+                <div className="space-y-1">{open.map(renderCaseButton)}</div>
+              </div>
+            )}
+            {closed.length > 0 && (
               <div>
                 <p className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <span>Completed</span>
-                  <span>{closedCases.length}</span>
+                  <span>{closed.length}</span>
                 </p>
-                <div className="space-y-1">
-                  {closedCases.map((c) =>
-                    renderCaseButton(
-                      c,
-                      c.status === "solved" ? "bg-emerald-500" : "bg-slate-400"
-                    )
-                  )}
-                </div>
+                <div className="space-y-1">{closed.map(renderCaseButton)}</div>
               </div>
             )}
           </>
         )}
       </div>
 
-      {/* Subtle Footer */}
       <div className="border-t border-slate-100 px-5 py-3.5 text-[11px] text-slate-400">
         Bank &amp; Insurer Shared Console
       </div>
@@ -242,10 +204,7 @@ export function Sidebar({
 
   return (
     <>
-      <div className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block">
-        {sidebarBody}
-      </div>
-
+      <div className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block">{sidebarBody}</div>
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div

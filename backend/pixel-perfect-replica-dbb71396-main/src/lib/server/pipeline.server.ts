@@ -85,6 +85,52 @@ export async function processDocument(documentId: string, userId: string, force 
   });
 
   try {
+    const lowerName = doc.file_name.toLowerCase();
+    const isCsv = lowerName.endsWith(".csv") || doc.mime_type === "text/csv";
+    const isExcel = lowerName.endsWith(".xlsx") || lowerName.endsWith(".xls") || (doc.mime_type ?? "").includes("spreadsheet") || (doc.mime_type ?? "").includes("ms-excel");
+
+    if (isCsv) {
+      const text = new TextDecoder("utf-8").decode(buf);
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const parsed: { key: string; value: string }[] = [];
+      if (lines.length >= 2) {
+        const headers = lines[0]!.split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
+        const values = lines[1]!.split(",").map((v) => v.trim().replace(/^"|"$/g, ""));
+        for (let i = 0; i < headers.length; i++) {
+          if (headers[i] && values[i]) parsed.push({ key: headers[i]!, value: values[i]! });
+        }
+      }
+      const rows = parsed.map((f) => ({
+        investigation_id: doc.investigation_id,
+        document_id: doc.id,
+        field_key: f.key,
+        field_group: fieldGroup(f.key),
+        value: f.value,
+        original_value: f.value,
+        page: 1,
+        confidence: 1,
+        source: "csv",
+        is_medical: doc.is_medical,
+      }));
+      const save = await db().rpc("complete_document_extraction", {
+        _document: doc.id, _token: token, _fields: rows as never, _actor: userId,
+        _metadata: { status: "processed", classified_type: doc.classified_type ?? doc.declared_category, classification_confidence: 1,
+          page_count: 1, processing_mode: "csv_parse", hash, analysis: { observations: [`Parsed ${rows.length} field(s) from CSV`], model: "csv" } } as never,
+      });
+      if (save.error) throw new Error(save.error.message);
+      return { status: "processed", skipped: false, message: `Parsed ${rows.length} field(s) from CSV.` };
+    }
+
+    if (isExcel) {
+      const save = await db().rpc("complete_document_extraction", {
+        _document: doc.id, _token: token, _fields: [] as never, _actor: userId,
+        _metadata: { status: "processed", classified_type: doc.classified_type ?? doc.declared_category, classification_confidence: 1,
+          page_count: 1, processing_mode: "excel_upload", hash, analysis: { observations: ["Excel file uploaded"], model: "excel" } } as never,
+      });
+      if (save.error) throw new Error(save.error.message);
+      return { status: "processed", skipped: false, message: "Excel file uploaded." };
+    }
+
     const ex = await extractDocument(
       { base64: toBase64(buf), mime: doc.mime_type ?? "application/pdf", name: doc.file_name },
       doc.declared_category,
@@ -109,9 +155,11 @@ export async function processDocument(documentId: string, userId: string, force 
     const keepType = doc.classification_corrected_by ? doc.classified_type : ex.document_type;
     const save = await db().rpc("complete_document_extraction", {
       _document: doc.id, _token: token, _fields: rows as never, _actor: userId,
-      _metadata: { status, classified_type: keepType, classification_confidence: ex.classification_confidence,
+      _metadata: {
+        status, classified_type: keepType, classification_confidence: ex.classification_confidence,
         page_count: ex.page_count, processing_mode: doc.mime_type === "application/pdf" ? "ai_pdf" : "ai_vision",
-        hash, analysis: { observations: ex.observations, model: MODEL } } as never,
+        hash, analysis: { observations: ex.observations, model: MODEL }
+      } as never,
     });
     if (save.error) throw new Error(save.error.message);
     return { status, skipped: false, message: `Extracted ${rows.length} field(s).` };
@@ -156,12 +204,14 @@ async function loadCase(investigationId: string) {
     db().from("investigations").select("bank_org_id,insurer_org_id,policy_as_of").eq("id", investigationId).single(),
     db().from("rule_versions").select("snapshot"),
   ]);
-  for (const result of [b,l,i,d,f,r,h,inv,history]) if (result.error) throw new Error(result.error.message);
+  for (const result of [b, l, i, d, f, r, h, inv, history]) if (result.error) throw new Error(result.error.message);
   if (!inv.data) throw new Error("Investigation scope is unavailable.");
   const versions = [...(r.data ?? []), ...(history.data ?? []).map(x => x.snapshot)].map(x => RuleSnapshotZ.parse(x));
-  const rulesRows = applicableRules(versions, { bankOrg: inv.data.bank_org_id, insuranceOrg: inv.data.insurer_org_id,
+  const rulesRows = applicableRules(versions, {
+    bankOrg: inv.data.bank_org_id, insuranceOrg: inv.data.insurer_org_id,
     bankProduct: l.data?.product ?? null, insuranceProduct: i.data?.product ?? null,
-    asOf: inv.data.policy_as_of ?? l.data?.start_date ?? i.data?.coverage_start ?? new Date().toISOString().slice(0,10) });
+    asOf: inv.data.policy_as_of ?? l.data?.start_date ?? i.data?.coverage_start ?? new Date().toISOString().slice(0, 10)
+  });
   const rules: CaseInput["rules"] = {};
   // Only active rules already in effect apply; the versions used are recorded with each run.
   for (const x of rulesRows) rules[x.key] = x.value;
@@ -184,9 +234,24 @@ export async function runAnalysis(
   userClient: SupabaseClient<Database>,
 ) {
   const runId = crypto.randomUUID();
-  // Claim through the caller's own access rules: one analysis per case at a time.
-  const claim = await userClient.rpc("claim_analysis", { _investigation: investigationId, _run: runId });
-  if (claim.error) throw new Error(claim.error.message);
+  if (userId === "00000000-0000-0000-0000-000000000000") {
+    // No-auth demo mode: atomically claim via admin client
+    const { data: claimed, error: cErr } = await db()
+      .from("investigations")
+      .update({ analysis_status: "running", status: "processing", active_run_id: runId })
+      .eq("id", investigationId)
+      .neq("status", "completed")
+      .neq("analysis_status", "running")
+      .select("id")
+      .maybeSingle();
+    if (cErr) throw new Error(cErr.message);
+    if (!claimed) throw new Error("Analysis is already running or investigation is completed");
+    await audit(investigationId, null, "analysis.started", { run_id: runId });
+  } else {
+    // Claim through the caller's own access rules: one analysis per case at a time.
+    const claim = await userClient.rpc("claim_analysis", { _investigation: investigationId, _run: runId });
+    if (claim.error) throw new Error(claim.error.message);
+  }
   try {
     return await executeAnalysis(investigationId, userId, userClient, runId);
   } catch (e) {
@@ -422,7 +487,7 @@ async function executeAnalysis(
       const out = { ...raw, requirements: safeguardInstitutionalAssessment(raw.requirements, retrieval.passages, [...c.rulesRows.map(r => r.key), ...checkSummary.map(c => c.check_key)]) };
       const sevFor = (r: string) =>
         (r === "non_compliant" ? "high" : r === "compliant" ? "low" : "medium") as
-          "low" | "medium" | "high";
+        "low" | "medium" | "high";
       if (out.requirements.length)
         await db()
           .from("verification_findings")
@@ -495,11 +560,11 @@ async function executeAnalysis(
       await db().from("agent_runs").update({ input_refs: { ...refs, finding_ids: important.map(f => f.id), policy_retrieval_ids: retrieval.retrievalIds, policy_chunk_ids: retrieval.passages.map(p => p.chunk_id), policy_sources: executionSourceRefs(retrieval.passages) } as never }).eq("id", id);
       const out = important.length
         ? await runExplanationAgent({
-            findings: important,
-            policy_passages: retrieval.passages,
-            documents: docsForAi,
-            extracted_fields: fieldsForAi,
-          })
+          findings: important,
+          policy_passages: retrieval.passages,
+          documents: docsForAi,
+          extracted_fields: fieldsForAi,
+        })
         : { explanations: [], overall_summary: "No open findings to explain." };
       const byId = new Map(important.map((f) => [f.id, f]));
       if (out.explanations.length !== important.length || new Set(out.explanations.map(x => x.finding_id)).size !== important.length || out.explanations.some(x => !byId.has(x.finding_id))) throw new Error("Explanation must cover existing findings only, without omissions or independent findings.");
@@ -510,19 +575,19 @@ async function executeAnalysis(
           requirePreservedCitations(x.policy_citation_ids, cited);
           validateCaseSources(x.documents, docsForAi);
           return {
-          investigation_id: investigationId,
-          agent_run_id: id,
-          finding_id: x.finding_id,
-          explanation: x.explanation,
-          what_detected: x.what_detected,
-          documents: x.documents as never,
-          conflicting_values: x.conflicting_values,
-          rule: x.rule,
-          reasoning: x.reasoning,
-          limitations: x.limitations,
-          next_action: x.next_action,
-          policy_citations: cited as never,
-        };
+            investigation_id: investigationId,
+            agent_run_id: id,
+            finding_id: x.finding_id,
+            explanation: x.explanation,
+            what_detected: x.what_detected,
+            documents: x.documents as never,
+            conflicting_values: x.conflicting_values,
+            rule: x.rule,
+            reasoning: x.reasoning,
+            limitations: x.limitations,
+            next_action: x.next_action,
+            policy_citations: cited as never,
+          };
         });
       if (rows.length) { const saved = await db().from("agent_explanations").insert(rows); if (saved.error) throw new Error(saved.error.message); }
       await finish(id, true, out);
