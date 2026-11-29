@@ -66,7 +66,7 @@ async function structuredGroq<T>(
               "\n\nRespond ONLY with valid JSON matching this schema (no wrapper object):\n" +
               JSON.stringify(schema),
           },
-          { role: "user", content: userText.slice(0, 4000) }, // cap to stay under 8k TPM
+          { role: "user", content: userText.slice(0, 12000) }, // keep full valid JSON while staying within TPM limits
         ],
         response_format: { type: "json_object" },
         temperature: 0,
@@ -100,13 +100,16 @@ async function structuredGroq<T>(
     const raw = data.choices?.[0]?.message?.content ?? "";
     if (!raw) throw new Error("Groq returned no output.");
     const parsed = JSON.parse(raw);
-    // Some models wrap output in a parent key — unwrap if needed
-    const unwrapped = (() => {
+    const direct = zod.safeParse(parsed);
+    if (direct.success) return direct.data;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       const keys = Object.keys(parsed);
-      if (keys.length === 1 && typeof parsed[keys[0]] === "object") return parsed[keys[0]];
-      return parsed;
-    })();
-    return zod.parse(unwrapped);
+      const inner = keys.length === 1 ? parsed[keys[0]] : undefined;
+      if (inner && typeof inner === "object" && !Array.isArray(inner)) {
+        return zod.parse(inner);
+      }
+    }
+    return zod.parse(parsed);
   }
   throw new Error(`Groq rate limit exceeded for ${name} after retries.`);
 }
@@ -297,7 +300,7 @@ const FraudZ = z.object({
       policy_citation_ids: z.array(z.string()),
     }),
   ),
-  summary: z.string(),
+  summary: z.string().default(""),
 });
 export type FraudOutput = z.infer<typeof FraudZ>;
 const evidenceS = arr(obj({ document_id: nstr, file_name: str, page: nint, detail: str }));
@@ -353,7 +356,7 @@ const ComplianceZ = z.object({
       policy_citation_ids: z.array(z.string()),
     }),
   ),
-  summary: z.string(),
+  summary: z.string().default(""),
 });
 export type ComplianceOutput = z.infer<typeof ComplianceZ>;
 export function runComplianceAgent(context: unknown) {
@@ -413,7 +416,7 @@ const ExplainZ = z.object({
       policy_citation_ids: z.array(z.string()),
     }),
   ),
-  overall_summary: z.string(),
+  overall_summary: z.string().default(""),
 });
 export type ExplainOutput = z.infer<typeof ExplainZ>;
 export function runExplanationAgent(context: unknown) {

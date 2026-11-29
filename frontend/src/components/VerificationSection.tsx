@@ -1,7 +1,17 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertTriangle, CheckCircle2, Loader2, Play } from "lucide-react";
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Loader2,
+  Play,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import type { CaseData } from "@/lib/queries";
 import { runAnalysis } from "@/lib/pipeline";
 
@@ -20,15 +30,38 @@ const SOURCE_BADGE: Record<string, { label: string; className: string }> = {
   manual: { label: "Manual", className: "bg-slate-100 text-slate-700" },
 };
 
-export function VerificationSection({ caseData, showMatrix = false, onAnalysisComplete }: VerificationSectionProps) {
+const SEV_BADGE: Record<string, string> = {
+  critical: "bg-rose-100 text-rose-900 ring-1 ring-rose-300",
+  high: "bg-rose-50 text-rose-700",
+  medium: "bg-amber-50 text-amber-700",
+  low: "bg-slate-100 text-slate-600",
+};
+
+export function VerificationSection({
+  caseData,
+  showMatrix = false,
+  onAnalysisComplete,
+}: VerificationSectionProps) {
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
-  const [runResult, setRunResult] = useState<{ checks: number; flagged: number } | null>(null);
+  const [runResult, setRunResult] = useState<{
+    checks: number;
+    flagged: number;
+    fraudOk: boolean;
+    compOk: boolean;
+    explOk: boolean;
+  } | null>(null);
+  const [expandedFinding, setExpandedFinding] = useState<string | null>(null);
 
   const openFindings = caseData.findings.filter((f) => !f.superseded && f.status === "open");
   const passedChecks = caseData.checks.filter((c) => c.result === "pass").length;
   const totalChecks = caseData.checks.length;
   const investigationId = (caseData.inv as { id?: string } | null)?.id;
+
+  const latestRun = caseData.runs[0] ?? null;
+  const fraudRun = caseData.runs.find((r) => (r as { agent?: string }).agent === "fraud");
+  const compRun = caseData.runs.find((r) => (r as { agent?: string }).agent === "compliance");
+  const explRun = caseData.runs.find((r) => (r as { agent?: string }).agent === "explanation");
 
   async function handleRunAnalysis() {
     if (!investigationId) return;
@@ -37,7 +70,13 @@ export function VerificationSection({ caseData, showMatrix = false, onAnalysisCo
     setRunResult(null);
     try {
       const result = await runAnalysis(investigationId);
-      setRunResult({ checks: result.checks, flagged: result.flagged });
+      setRunResult({
+        checks: result.checks,
+        flagged: result.flagged,
+        fraudOk: result.fraudOk,
+        compOk: result.compOk,
+        explOk: result.explOk,
+      });
       onAnalysisComplete?.();
     } catch (e) {
       setRunError(e instanceof Error ? e.message : "Analysis failed");
@@ -46,13 +85,18 @@ export function VerificationSection({ caseData, showMatrix = false, onAnalysisCo
     }
   }
 
+  const explanationFor = (findingId: string) =>
+    caseData.explanations.find(
+      (ex) => (ex as { finding_id?: string }).finding_id === findingId
+    );
+
   return (
     <section className="rounded-xl border border-slate-200/80 bg-white p-6 shadow-sm">
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-base font-semibold text-slate-900">Verification Results</h3>
+          <h3 className="text-base font-semibold text-slate-900">Verification &amp; AI Analysis</h3>
           <p className="text-xs text-slate-500">
-            Cross-document consistency checks · {passedChecks}/{totalChecks} checks passed
+            Cross-document consistency checks &amp; RAG-grounded AI agents · {passedChecks}/{totalChecks} checks passed
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -81,20 +125,86 @@ export function VerificationSection({ caseData, showMatrix = false, onAnalysisCo
         </div>
       </div>
 
-      {/* Run result / error feedback */}
-      {runResult && !running && (
+      {/* Live progress */}
+      {running && (
         <div className="mb-4 flex items-center gap-3 rounded-xl border border-indigo-200/80 bg-indigo-50/40 px-4 py-3">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-indigo-600" />
-          <p className="text-xs font-medium text-indigo-900">
-            Analysis complete — {runResult.checks} check{runResult.checks !== 1 ? "s" : ""} run,{" "}
-            {runResult.flagged} flagged. Reload to see updated findings.
-          </p>
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-600" />
+          <div>
+            <p className="text-xs font-medium text-indigo-900">Running 3 AI agents + Policy RAG…</p>
+            <p className="text-[11px] text-indigo-600 mt-0.5">
+              Fraud Detection → Compliance Assessment → Explanation Agent (20–40s).
+            </p>
+          </div>
         </div>
       )}
+
+      {/* Run result / error feedback */}
+      {runResult && !running && (
+        <div className="mb-4 rounded-xl border border-indigo-200/80 bg-indigo-50/40 px-4 py-3">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-indigo-600 mt-0.5" />
+            <div className="flex-1">
+              <p className="text-xs font-semibold text-indigo-900">
+                Analysis complete — {runResult.checks} check{runResult.checks !== 1 ? "s" : ""} run,{" "}
+                {runResult.flagged} flagged.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {[
+                  { label: "Fraud Agent", ok: runResult.fraudOk },
+                  { label: "Compliance Agent", ok: runResult.compOk },
+                  { label: "Explanation Agent", ok: runResult.explOk },
+                ].map(({ label, ok }) => (
+                  <span
+                    key={label}
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+                    }`}
+                  >
+                    {ok ? <CheckCircle2 className="h-3 w-3" /> : <AlertTriangle className="h-3 w-3" />}
+                    {label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {runError && !running && (
         <div className="mb-4 flex items-center gap-3 rounded-xl border border-rose-200/80 bg-rose-50/40 px-4 py-3">
           <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
           <p className="text-xs font-medium text-rose-900">{runError}</p>
+        </div>
+      )}
+
+      {/* Agent Run Status Pills */}
+      {latestRun && !runResult && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {[
+            { run: fraudRun, label: "Fraud Agent" },
+            { run: compRun, label: "Compliance Agent" },
+            { run: explRun, label: "Explanation Agent" },
+          ].map(({ run, label }) => {
+            if (!run) return null;
+            const r = run as { status?: string };
+            const ok = r.status === "completed";
+            const failed = r.status === "failed";
+            return (
+              <span
+                key={label}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                  ok
+                    ? "bg-emerald-50 text-emerald-700"
+                    : failed
+                    ? "bg-rose-50 text-rose-700"
+                    : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {ok ? <ShieldCheck className="h-3 w-3" /> : failed ? <ShieldAlert className="h-3 w-3" /> : null}
+                {label}: {r.status ?? "unknown"}
+              </span>
+            );
+          })}
         </div>
       )}
 
@@ -104,8 +214,7 @@ export function VerificationSection({ caseData, showMatrix = false, onAnalysisCo
           <div>
             <p className="text-sm font-semibold text-emerald-950">All automated checks consistent</p>
             <p className="text-xs text-emerald-700">
-              No open findings for{" "}
-              {investigationId ?? "this investigation"}.
+              No open findings for {investigationId ?? "this investigation"}.
             </p>
           </div>
         </div>
@@ -118,6 +227,13 @@ export function VerificationSection({ caseData, showMatrix = false, onAnalysisCo
               source: string;
               value: string;
             }[];
+            const citations = (Array.isArray((f as { policy_citations?: unknown }).policy_citations)
+              ? (f as { policy_citations: { title: string; version: number; section: string; page?: number | null; excerpt?: string }[] }).policy_citations
+              : []);
+            const sevClass = SEV_BADGE[f.severity ?? "low"] ?? "bg-slate-100 text-slate-600";
+            const explanation = explanationFor(f.id);
+            const isExpanded = expandedFinding === f.id;
+
             return (
               <article
                 key={f.id}
@@ -126,17 +242,20 @@ export function VerificationSection({ caseData, showMatrix = false, onAnalysisCo
                 }`}
               >
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex items-start gap-3">
+                  <div className="flex items-start gap-3 flex-1">
                     <AlertTriangle
                       className={`mt-0.5 h-4 w-4 shrink-0 ${
                         isCritical ? "text-rose-600" : "text-amber-600"
                       }`}
                     />
-                    <div className="space-y-1">
+                    <div className="space-y-1 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h4 className="text-sm font-semibold text-slate-900">{f.title}</h4>
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${src.className}`}>
                           {src.label}
+                        </span>
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${sevClass}`}>
+                          {f.severity}
                         </span>
                       </div>
                       {f.description && (
@@ -144,12 +263,61 @@ export function VerificationSection({ caseData, showMatrix = false, onAnalysisCo
                       )}
                       {conflicts.length > 0 && (
                         <p className="text-xs text-slate-500">
-                          Conflict:{" "}
-                          {conflicts.map((c) => `${c.source}: ${c.value}`).join(" vs ")}
+                          Conflict: {conflicts.map((c) => `${c.source}: ${c.value}`).join(" vs ")}
                         </p>
                       )}
                       {f.recommended_action && (
                         <p className="text-xs text-slate-400 italic">→ {f.recommended_action}</p>
+                      )}
+
+                      {/* RAG Policy Citations */}
+                      {citations.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {citations.map((cit, i) => (
+                            <span
+                              key={i}
+                              title={cit.excerpt}
+                              className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50/70 px-2 py-0.5 text-[11px] font-medium text-indigo-800"
+                            >
+                              <BookOpen className="h-3 w-3" />
+                              {cit.title} (v{cit.version}) · {cit.section}
+                              {cit.page ? ` p.${cit.page}` : ""}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Explanation Agent Toggle */}
+                      {explanation && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedFinding(isExpanded ? null : f.id)}
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-800"
+                        >
+                          {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                          {isExpanded ? "Hide" : "Show"} AI Explanation
+                        </button>
+                      )}
+
+                      {isExpanded && explanation && (
+                        <div className="mt-2 rounded-lg border border-indigo-200/60 bg-indigo-50/30 px-3 py-2.5 text-xs space-y-1">
+                          <p className="font-semibold text-indigo-900">
+                            {(explanation as { what_detected?: string }).what_detected}
+                          </p>
+                          <p className="text-slate-700">
+                            {(explanation as { explanation?: string }).explanation}
+                          </p>
+                          {(explanation as { next_action?: string }).next_action && (
+                            <p className="text-indigo-700 italic">
+                              → {(explanation as { next_action?: string }).next_action}
+                            </p>
+                          )}
+                          {(explanation as { limitations?: string }).limitations && (
+                            <p className="text-slate-500 text-[11px]">
+                              ⚠ {(explanation as { limitations?: string }).limitations}
+                            </p>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -183,6 +351,11 @@ export function VerificationSection({ caseData, showMatrix = false, onAnalysisCo
                         <span className="inline-flex items-center gap-1 text-emerald-700">
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           Pass
+                        </span>
+                      ) : c.result === "warning" ? (
+                        <span className="inline-flex items-center gap-1 text-amber-600">
+                          <AlertTriangle className="h-3.5 w-3.5" />
+                          Warning
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-rose-700">

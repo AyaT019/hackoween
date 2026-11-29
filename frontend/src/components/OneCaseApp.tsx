@@ -186,7 +186,12 @@ export function OneCaseApp() {
 
               {!caseLoading && caseData && selectedInv && activeTab === "dashboard" && (
                 <div className="space-y-6">
-                  <VerificationSection caseData={caseData} onAnalysisComplete={refreshCase} />
+                  <VerificationSection
+                    caseData={caseData}
+                    onAnalysisComplete={async () => {
+                      await Promise.all([refreshCase(), refreshList()]);
+                    }}
+                  />
                   <DocumentSection
                     caseData={caseData}
                     onChanged={refreshCase}
@@ -227,7 +232,13 @@ export function OneCaseApp() {
               )}
 
               {!caseLoading && caseData && selectedInv && activeTab === "verification" && (
-                <VerificationSection caseData={caseData} showMatrix onAnalysisComplete={refreshCase} />
+                <VerificationSection
+                  caseData={caseData}
+                  showMatrix
+                  onAnalysisComplete={async () => {
+                    await Promise.all([refreshCase(), refreshList()]);
+                  }}
+                />
               )}
 
               {!caseLoading && caseData && selectedInv && activeTab === "audit" && (
